@@ -29,8 +29,56 @@ const activeStep = () => {
   const [title,prompt,facts,labels,expected,strategy,model,question,choices,sample,mode] = scene.steps[stepIndex];
   return {title,prompt,facts,labels,expected,strategy,model,question,choices,sample,mode};
 };
+let placed = [];
+let held = null;
+let gesture = null;
+const pieces = (icon, name, count, value=1) =>
+  Array.from({length:count},()=>({icon,name,value}));
+const sceneBoards = [
+  [
+    {groups:[pieces('🍽️','盤子',6),pieces('🍴','叉子',6)], bins:['👤 第 1 人','👤 第 2 人','👤 第 3 人','👤 第 4 人'], goal: bins=>bins.every(bin=>bin.length===2&&bin.some(item=>item.group===0)&&bin.some(item=>item.group===1)), instruction:'把盤子和叉子放到每個人的位置。'},
+    {groups:[pieces('🧁','杯子蛋糕',6),pieces('🍪','餅乾',8)], bins:['已數的蛋糕','已數的餅乾'], goal:bins=>bins.every((bin,index)=>bin.length===[6,8][index]&&bin.every(item=>item.group===index)), instruction:'一個一個移到對應的區域，數過的點心就留在那裡。'},
+    {groups:[pieces('🧁','杯子蛋糕',6),pieces('🍪','餅乾',8)], bins:['👤 第 1 人','👤 第 2 人','👤 第 3 人','👤 第 4 人','桌上剩下'], goal:bins=>bins.every((bin,index)=>bin.length===(index===4?2:3)&&bin.filter(item=>item.group===0).length===(index===4?2:1)), instruction:'每人分到一樣多的蛋糕和餅乾。分不完的移到「桌上剩下」。'}
+  ],
+  [
+    {groups:[[...pieces('👤','同學',10),...pieces('🏠','請假的同學',2)]], bins:['🍱 今天用餐'], goal:([bin])=>bin.length===10&&bin.every(item=>item.icon==='👤'), instruction:'把有來上課的同學放到用餐區。🏠 表示請假。'},
+    {groups:[[...pieces('🍗','雞塊',2,10),...pieces('🍗','雞塊',3)],[...pieces('🥣','菜湯',3,10),...pieces('🥣','菜湯',1)]], bins:['🍱 分給 10 人','🪣 留在桶內'], goal:([meal,left])=>meal.length===5&&meal.every(item=>item.value===10)&&left.length===4&&left.every(item=>item.value===1), instruction:'每組 10 份可以讓每人各拿 1 份。把能均分的移到用餐區，剩下的移到桶裡。'}
+  ],
+  [
+    {groups:[['🥛','🍎','🍞','🧃'].map((icon,index)=>({icon,name:['牛奶 85 元','蘋果 42 元','吐司 65 元','果汁 39 元'][index],value:1}))], bins:['🛒 購物籃'], goal:([bin])=>bin.length===2&&bin.some(item=>item.id===0)&&bin.some(item=>item.id===2), instruction:'把清單上的商品放進購物籃。'},
+    {groups:[[...pieces('🪙','50 元',1,50),...pieces('🪙','10 元',3,10),...pieces('🪙','5 元',1,5)],[...pieces('🪙','50 元',1,50),...pieces('🪙','10 元',1,10),...pieces('🪙','5 元',1,5)]], groupsNames:['牛奶價格','吐司價格'], bins:['🧾 合計'], goal:([bin])=>bin.length===8, instruction:'把兩種商品的錢幣移到合計區，看看一共多少元。', total:true, verifyNumber:true},
+    null,
+    {groups:[pieces('🪙','50 元',4,50)], bins:['🤲 交給店員','👛 找回的錢'], goal:([paid,change])=>paid.length===3&&change.length===1, instruction:'用 200 元付帳，把商品總價交給店員，剩下的放到找零區。',total:true}
+  ]
+];
+const currentBoard = () => sceneBoards[scenes.indexOf(scene)]?.[stepIndex];
+function tokens(board) {
+  return board.groups.flatMap((group,index)=>group.map(item=>({...item,group:index})))
+    .map((item,id)=>({...item,id}));
+}
+function boardHtml(board) {
+  const all = tokens(board);
+  const token = item => `<button type="button" class="piece" data-piece="${item.id}" aria-pressed="${held===item.id}" aria-label="${item.name}${item.value===10&&!board.total?'，10 份':''}"><span aria-hidden="true">${item.icon}</span>${board.total||item.value>1?`<small>${board.total?item.value+' 元':'10 份'}</small>`:''}${currentBoard()===sceneBoards[2][0]?`<small>${item.name}</small>`:''}</button>`;
+  const zone = (label,index,items) => `<div class="zone" data-zone="${index}"><button type="button" class="zone-label" data-place="${index}">${label}</button><div class="pieces">${items.map(token).join('')}</div><p class="zone-count">${board.total?items.reduce((sum,item)=>sum+item.value,0)+' 元':items.length+' 個'}</p></div>`;
+  return `<p class="board-instruction">${board.instruction}<br>拖到框內，或先點物件，再點框上的名稱。</p><div class="zones source-zones">${board.groups.map((_,index)=>zone(board.groupsNames?.[index]??(board.groups.length===1?'物件區':board.groups[index][0].name),-index-1,all.filter(item=>(placed[item.id]??-item.group-1)===-index-1))).join('')}</div><div class="zones">${board.bins.map((label,index)=>zone(label,index,all.filter(item=>placed[item.id]===index))).join('')}</div><button class="outline" type="button" id="reset-board">重新擺放</button><span class="sr-only" id="board-feedback" role="status"></span>`;
+}
+function refreshBoard(focusSelector) {
+  document.querySelector('#workboard').innerHTML=boardHtml(currentBoard());
+  if(focusSelector) document.querySelector(focusSelector)?.focus({preventScroll:true});
+}
+function placePiece(id,zone,focus=false) {
+  const item=tokens(currentBoard())[id];
+  if(zone<0) zone=-item.group-1;
+  placed[id]=zone;
+  held=null;
+  refreshBoard(focus?`[data-piece="${id}"]`:null);
+  document.querySelector('#board-feedback').textContent=item.name+'已移動。';
+}
 function swap(html) {
   clearTimeout(timer);
+  gesture?.ghost?.remove();
+  gesture=null;
+  window.speechSynthesis?.cancel();
   recognition?.abort();
   recognition = null;
   app.innerHTML = html;
@@ -54,6 +102,9 @@ function startStep() {
   level = 0;
   sampleDone = false;
   selected = [];
+  placed = [];
+  held = null;
+  gesture = null;
   events = [];
   started = Date.now();
   exercise();
@@ -64,6 +115,7 @@ function progress() {
 }
 function exercise() {
   const {title,prompt,facts,labels,expected,strategy,model,sample,mode} = activeStep();
+  const board = currentBoard();
   const help = ['先試試看。需要幫忙時，可以按「給我提示」。','看看亮起來的地方，再試一次。',strategy,model][level];
   let visuals = facts;
   if (level && scene === scenes[0] && stepIndex===2) {
@@ -73,14 +125,15 @@ function exercise() {
     visuals = [...facts,'　200\n− 150\n────\n　　？'];
   }
   swap(`<p class="meta">${scene.name} · 第 ${stepIndex+1} 步，共 ${scene.steps.length} 步</p><h1>${title}</h1>${progress()}
-  <div class="exercise"><section class="panel ${level?'focused':''}"><h2>${prompt}</h2>
+  <div class="exercise"><section class="panel ${level?'focused':''}"><h2 id="task-question">${prompt}</h2><button type="button" class="outline" data-say="task-question">🔊 聽題目</button>
   <div class="facts">${visuals.map(f=>`<div class="fact">${escape(f)}</div>`).join('')}</div>
   <form id="answer-form">
-  ${mode ? `<div class="choices">${labels.map((label,index)=>`<button type="button" class="product ${mode==='multi'&&expected.includes(index)?'key':''}" data-pick="${index}" aria-pressed="${selected.includes(index)}">${label}</button>`).join('')}</div>` :
+  ${board?`<div id="workboard">${boardHtml(board)}</div>`: ''}
+  ${board&&!board.verifyNumber?'':mode ? `<div class="choices">${labels.map((label,index)=>`<button type="button" class="product ${mode==='multi'&&expected.includes(index)?'key':''}" data-pick="${index}" aria-pressed="${selected.includes(index)}">${label}</button>`).join('')}</div>` :
    `<div class="fields">${labels.map((label,index)=>`<label>${label}<input autocomplete="off" data-number="${index}" type="text" inputmode="numeric"></label>`).join('')}</div>`}
   <div class="actions"><button class="primary" type="submit">${title==='檢查分配'?'檢查完成':'確認答案'}</button>
   ${level<3?'<button type="button" class="outline" id="hint">給我提示</button>':''}
-  ${!mode?'<button type="button" class="outline" data-mic="numbers">語音輸入</button>':''}</div><p class="status" id="feedback" role="status"></p></form></section>
+  ${!mode&&(!board||board.verifyNumber)?'<button type="button" class="outline" data-mic="numbers">語音輸入</button>':''}</div><p class="status" id="feedback" role="status"></p></form></section>
   <aside class="panel"><div class="speaker"><span class="avatar" aria-hidden="true">🦊</span><h2>思思</h2></div>
   ${level?`<p class="meta">L${level} · ${titles[level]}</p>`:''}<p class="note" id="spoken">${help}</p>
   ${level===3?`<form id="practice-form" class="sample"><label>${sample[0]} <input id="sample" type="text" inputmode="numeric" ${sampleDone?'disabled':''}></label><div class="actions"><button class="outline" ${sampleDone?'disabled':''}>檢查小練習</button></div><p id="practice-status" role="status">${sampleDone?'仿作完成，回到原題試試看！':''}</p></form>`:''}
@@ -105,9 +158,12 @@ function numeric(text) {
 }
 function checkAnswer() {
   const {expected,mode,title} = activeStep();
-  const answer = mode ? [...selected].sort((a,b)=>a-b) : [...app.querySelectorAll('[data-number]')].map(input=>numeric(input.value));
-  if(!answer.length||answer.some(Number.isNaN)) return feedback('請先完成作答。');
-  if(expected.length===answer.length && expected.every((number,index)=>number===answer[index])) {
+  const board=currentBoard();
+  if(board&&!placed.some(zone=>zone>=0)) return feedback('先把物件放進框裡，再確認答案。');
+  const boxes=board?.bins.map((_,index)=>tokens(board).filter(item=>placed[item.id]===index));
+  const answer = board&&!board.verifyNumber ? (board.goal(boxes)?expected:[]) : mode ? [...selected].sort((a,b)=>a-b) : [...app.querySelectorAll('[data-number]')].map(input=>numeric(input.value));
+  if((!board&&!answer.length)||answer.some(Number.isNaN)) return feedback('請先完成作答。');
+  if((!board||board.goal(boxes)) && expected.length===answer.length && expected.every((number,index)=>number===answer[index])) {
     records.push({stage:title,level,events:[...events],seconds:Math.round((Date.now()-started)/1000),practice:level===3?sampleDone:null,answer});
     reflect();
   } else if(level<3) raise('作答有誤');
@@ -191,7 +247,16 @@ function dictate(target) {
       feedback('請確認語音辨識的數字。');
     }
   };
-  voice.onerror=()=>{if(recognition===voice) feedback('語音輸入未完成，可以改用鍵盤或選項。');};
+  voice.onerror=event=>{
+    if(recognition!==voice) return;
+    const messages={
+      'not-allowed':'麥克風權限未開啟。請允許此網站使用麥克風，或用文字或選項回答。',
+      'audio-capture':'找不到可用的麥克風。你可以用文字或選項回答。',
+      'network':'語音辨識服務暫時無法連線。你可以用文字或選項回答。',
+      'no-speech':'沒有聽到聲音。可以再試一次，或用文字或選項回答。'
+    };
+    feedback(messages[event.error]??'語音輸入未完成，可以改用文字或選項。');
+  };
   voice.onend=()=>{if(recognition===voice) recognition=null;};
   try { voice.start(); feedback('請說話。'); } catch { recognition=null; feedback('無法啟動語音輸入。'); }
 }
@@ -214,13 +279,67 @@ app.addEventListener('click',event=>{
   if(button.id==='skip') next(true);
   if(button.id==='return') home();
   if(button.id==='download') download();
-  if(button.id==='listen'&&window.speechSynthesis) {
-    const utterance=new SpeechSynthesisUtterance(document.querySelector('#spoken').textContent);
+  if(button.dataset.piece!==undefined) {
+    const id=Number(button.dataset.piece);
+    held=held===id?null:id;
+    refreshBoard(`[data-piece="${id}"]`);
+  }
+  if(button.dataset.place!==undefined&&held!==null) placePiece(held,Number(button.dataset.place),true);
+  if(button.id==='reset-board') {
+    placed=[];
+    held=null;
+    refreshBoard('#reset-board');
+  }
+  const readId=button.dataset.say??(button.id==='listen'?'spoken':null);
+  if(readId) {
+    if(!window.speechSynthesis||!window.SpeechSynthesisUtterance) return feedback('這個瀏覽器無法朗讀。');
+    const utterance=new SpeechSynthesisUtterance(document.getElementById(readId).textContent);
     utterance.lang='zh-TW';
+    utterance.rate=.85;
+    const voices=speechSynthesis.getVoices();
+    const chinese=voices.find(voice=>/^zh[-_]TW$/i.test(voice.lang))??voices.find(voice=>/^zh/i.test(voice.lang));
+    if(chinese) utterance.voice=chinese;
+    utterance.onerror=event=>{
+      if(!['canceled','interrupted'].includes(event.error)) feedback('朗讀無法播放，請檢查裝置的中文字音設定。');
+    };
     speechSynthesis.cancel();
     speechSynthesis.speak(utterance);
   }
 });
+app.addEventListener('pointerdown',event=>{
+  const piece=event.target.closest('[data-piece]');
+  if(!piece||!event.isPrimary||event.button!==0) return;
+  gesture={id:Number(piece.dataset.piece),pointer:event.pointerId,x:event.clientX,y:event.clientY,element:piece};
+});
+app.addEventListener('pointermove',event=>{
+  if(!gesture||gesture.pointer!==event.pointerId) return;
+  if(!gesture.ghost&&Math.hypot(event.clientX-gesture.x,event.clientY-gesture.y)<8) return;
+  if(!gesture.ghost) {
+    gesture.element.setPointerCapture(event.pointerId);
+    gesture.ghost=gesture.element.cloneNode(true);
+    gesture.ghost.classList.add('piece-ghost');
+    gesture.ghost.setAttribute('aria-hidden','true');
+    document.body.append(gesture.ghost);
+  }
+  gesture.ghost.style.left=event.clientX+'px';
+  gesture.ghost.style.top=event.clientY+'px';
+  const zone=document.elementFromPoint(event.clientX,event.clientY)?.closest('[data-zone]');
+  app.querySelector('.drop-hot')?.classList.remove('drop-hot');
+  zone?.classList.add('drop-hot');
+});
+function finishDrag(event) {
+  if(!gesture||gesture.pointer!==event.pointerId) return;
+  const {id,ghost}=gesture;
+  gesture=null;
+  if(!ghost) return;
+  ghost.remove();
+  app.querySelector('.drop-hot')?.classList.remove('drop-hot');
+  const zone=document.elementFromPoint(event.clientX,event.clientY)?.closest('[data-zone]');
+  if(event.type==='pointerup'&&zone) placePiece(id,Number(zone.dataset.zone));
+}
+app.addEventListener('pointerup',finishDrag);
+app.addEventListener('pointercancel',finishDrag);
+app.addEventListener('pointerleave',event=>{if(gesture&&!gesture.ghost) gesture=null;});
 app.addEventListener('submit',event=>{
   event.preventDefault();
   if(event.target.id==='answer-form') checkAnswer();

@@ -82,3 +82,20 @@ aside.panel { background: #fffaf0; border-color: #f1e4ba; }
   .hero h1 { font-size: clamp(1.9rem, 8.2vw, 2.6rem); }
   .hero p { max-width: 240px; }
 }
+
+#task-question { margin-bottom: 8px; }
+.board-instruction { margin-bottom: 12px; }
+.zones { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(158px,100%),1fr)); gap: 10px; margin-bottom: 12px; }
+.zone { min-height: 118px; border: 2px dashed #9689bd; border-radius: 16px; padding: 7px; background: #fbf9ff; }
+.source-zones .zone { border-style: solid; background: #fff9e9; }
+.zone.drop-hot { border-color: #4730b0; background: #e7ddff; }
+.zone-label { width: 100%; min-height: 44px; padding: 5px 7px; color: #34236f; background: #eee7ff; }
+.pieces { display: flex; flex-wrap: wrap; gap: 5px; padding: 6px 0; min-height: 28px; }
+.piece { touch-action: none; user-select: none; cursor: grab; display: grid; place-items: center; min-width: 43px; min-height: 44px; padding: 3px 6px; background: white; color: #312259; border: 1px solid #c2b4dd; line-height: 1.2; }
+.piece span { font-size: 1.45rem; }
+.piece small { font-size: .85rem; }
+.piece[aria-pressed="true"] { background: #ffebac; outline: 2px solid #875313; }
+.piece-ghost { position: fixed; z-index: 10; transform: translate(-50%,-50%); pointer-events: none; box-shadow: 0 4px 12px #3d2a8a45; }
+.zone-count { font-size: .9rem; }
+#reset-board { margin-bottom: 8px; }
+.fields label { min-width: 155px; }
