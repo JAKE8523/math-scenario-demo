@@ -123,3 +123,49 @@ aside.panel { background: #fffaf0; border-color: #f1e4ba; }
 #scratch { touch-action:none; cursor:crosshair; }
 .image-download { display:inline-grid; align-items:center; min-height:46px; color:#25496b; }
 @media(max-width:470px) { .header-actions { gap:5px; } .header-actions button { min-height:44px; padding:5px 8px; font-size:.85rem; } }
+
+/* A neighborhood car ride, with a quiet play area below. */
+:root { background:#fffaf0; --line:#e7dfc7; }
+.hero {
+  background:linear-gradient(105deg,#f9e6af 0 45%,#e4f3fb 70%);
+  color:#253b53;
+}
+.hero h1 em { color:#8d402e; }
+.hero p { color:#344d61; }
+.hero-art { isolation:isolate; }
+.hero-art .scenery {
+  position:absolute;
+  inset:12px 0 32px;
+  border-radius:45% 45% 32% 32%;
+  background:
+    radial-gradient(ellipse 23% 13% at 24% 25%,white 97%,transparent),
+    radial-gradient(ellipse 22% 12% at 76% 18%,white 97%,transparent),
+    radial-gradient(ellipse 59% 61% at 14% 105%,#bad987 98%,transparent),
+    radial-gradient(ellipse 64% 65% at 95% 107%,#93bd78 98%,transparent),
+    #bce5f5;
+}
+.hero-art .road {
+  position:absolute;
+  left:3%; right:3%; bottom:18%;
+  height:23%; aspect-ratio:auto;
+  background:#527187;
+  transform:rotate(-7deg);
+}
+.hero-art .road::after {
+  content:"";
+  position:absolute;
+  left:9%; right:9%; top:50%;
+  border-top:3px dashed #fff3c5;
+}
+.hero-art .mascot { top:56%; background:#ffe6a1; box-shadow:0 0 0 7px #fff7dbb0; }
+.hero-art .mascot .car-dog,
+.hero-art .mascot .car-dog span { background:transparent; aspect-ratio:auto; border-radius:0; font-size:inherit; }
+.hero-art .mascot .car-dog { display:inline-flex; font-size:.72em; }
+.hero-art .mascot .car-dog span { font-size:1.17em; }
+.hero-art .symbol { box-shadow:0 2px 0 #34506625; }
+.card { box-shadow:0 3px 0 #ebdfbb70; }
+@media(max-width:520px) {
+  .hero-art .scenery { inset:0 0 14px; }
+  .hero-art .road { bottom:14%; }
+  .hero-art .road::after { border-top-width:2px; }
+}

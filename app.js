@@ -51,7 +51,7 @@ const sceneBoards = [
   ],
   [
     {groups:[['🥛','🍎','🍞','🧃'].map((icon,index)=>({icon,name:['牛奶 85 元','蘋果 42 元','吐司 65 元','果汁 39 元'][index],value:1}))], bins:['🛒 購物籃'], goal:([bin])=>bin.length===2&&bin.some(item=>item.id===0)&&bin.some(item=>item.id===2), instruction:'把清單上的商品放進購物籃。'},
-    {groups:[[...pieces('🪙','50 元',1,50),...pieces('🪙','10 元',3,10),...pieces('🪙','5 元',1,5)],[...pieces('🪙','50 元',1,50),...pieces('🪙','10 元',1,10),...pieces('🪙','5 元',1,5)]], groupsNames:['牛奶價格','吐司價格'], bins:['🧾 合計'], goal:([bin])=>bin.length===8, instruction:'把兩種商品的錢幣移到合計區，看看一共多少元。', total:true, verifyNumber:true},
+    {groups:[[...pieces('🪙','50 元',1,50),...pieces('🪙','10 元',3,10),...pieces('🪙','5 元',1,5)],[...pieces('🪙','50 元',1,50),...pieces('🪙','10 元',1,10),...pieces('🪙','5 元',1,5)]], groupsNames:['牛奶價格','吐司價格'], bins:['🧾 合計'], goal:([bin])=>bin.length===8, instruction:'把錢幣移到合計區，再自己算出總金額。', total:true, verifyNumber:true},
     null,
     {groups:[pieces('🪙','50 元',4,50)], bins:['🤲 交給店員','👛 找回的錢'], goal:([paid,change])=>paid.length===3&&change.length===1, instruction:'用 200 元付帳，把商品總價交給店員，剩下的放到找零區。',total:true}
   ]
@@ -64,7 +64,7 @@ function tokens(board) {
 function boardHtml(board) {
   const all = tokens(board);
   const token = item => `<button type="button" class="piece" data-piece="${item.id}" aria-pressed="${held===item.id}" aria-label="${item.name}${item.value===10&&!board.total?'，10 份':''}">${board.total?money(item.value):`<span aria-hidden="true">${item.icon}</span>`}${!board.total&&item.value>1?`<small>10 份</small>`:''}${currentBoard()===sceneBoards[2][0]?`<small>${item.name}</small>`:''}</button>`;
-  const zone = (label,index,items) => `<div class="zone" data-zone="${index}"><button type="button" class="zone-label" data-place="${index}">${label}</button><div class="pieces">${items.map(token).join('')}</div><p class="zone-count">${board.total?items.reduce((sum,item)=>sum+item.value,0)+' 元':items.length+' 個'}</p></div>`;
+  const zone = (label,index,items) => `<div class="zone" data-zone="${index}"><button type="button" class="zone-label" data-place="${index}">${label}</button><div class="pieces">${items.map(token).join('')}</div>${board.total?'':`<p class="zone-count">${items.length} 個</p>`}</div>`;
   return `<p class="board-instruction">${board.instruction}<br>拖到框內，或先點物件，再點框上的名稱。</p><div class="zones source-zones">${board.groups.map((_,index)=>zone(board.groupsNames?.[index]??(board.groups.length===1?'物件區':board.groups[index][0].name),-index-1,all.filter(item=>(placed[item.id]??-item.group-1)===-index-1))).join('')}</div><div class="zones">${board.bins.map((label,index)=>zone(label,index,all.filter(item=>placed[item.id]===index))).join('')}</div><button class="outline" type="button" id="reset-board">重新擺放</button><span class="sr-only" id="board-feedback" role="status"></span>`;
 }
 function refreshBoard(focusSelector) {
@@ -95,7 +95,7 @@ function swap(html) {
 }
 function home() {
   document.querySelector('#student').textContent=student?'學生 '+student+' · 切換':'學生登入';
-  swap(`<section class="hero"><div class="hero-copy"><h1>跟布布恰恰一起<br><em>玩數學！</em></h1><p>選一個你想挑戰的生活任務。</p></div><div class="hero-art" aria-hidden="true"><span class="symbol plus">＋</span><span class="symbol times">×</span><span class="mascot">${mascot}</span><span class="symbol equal">＝</span><span class="symbol minus">−</span></div></section>
+  swap(`<section class="hero"><div class="hero-copy"><h1>跟布布恰恰一起<br><em>玩數學！</em></h1><p>選一個你想挑戰的生活任務。</p></div><div class="hero-art" aria-hidden="true"><span class="scenery"></span><span class="road"></span><span class="symbol plus">＋</span><span class="symbol times">×</span><span class="mascot">${mascot}</span><span class="symbol equal">＝</span><span class="symbol minus">−</span></div></section>
   <h2 class="section-title">今天想做哪個任務？</h2><div class="grid">${scenes.map((item,index)=>`
   <article class="card" style="--tint:${item.tint};--accent:${item.color}"><div class="tile" aria-hidden="true">${item.icon}</div><div class="meta">${item.steps.length} 個步驟</div><h3>${item.name}</h3><p>${item.desc}</p><button class="primary" data-scene="${index}">開始<span class="sr-only"> ${item.name}</span></button></article>`).join('')}</div>`);
 }
@@ -446,7 +446,8 @@ app.addEventListener('click',event=>{
     if(!window.speechSynthesis||!window.SpeechSynthesisUtterance) return feedback('這個瀏覽器無法朗讀。');
     const utterance=new SpeechSynthesisUtterance(document.getElementById(readId).textContent);
     utterance.lang='zh-TW';
-    utterance.rate=.85;
+    utterance.rate=.82;
+    utterance.pitch=1.12;
     const voices=speechSynthesis.getVoices();
     const chinese=voices.find(voice=>/^zh[-_]TW$/i.test(voice.lang))??voices.find(voice=>/^zh/i.test(voice.lang));
     if(chinese) utterance.voice=chinese;
