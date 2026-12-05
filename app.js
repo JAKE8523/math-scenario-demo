@@ -22,7 +22,12 @@ const app = document.querySelector('#app');
 const titles = ['獨立完成','視覺聚焦','步驟拆解','示範與仿作'];
 const historyKey = 'math-scenario-demo-reports-v1';
 let scene, stepIndex, level, selected, events, records, started, sampleDone;
-let timer, recognition, lastReport;
+let timer, recognition, lastReport, run, ink=[], liveStroke;
+let student=sessionStorage.getItem('math-active-student')||'';
+const pinKey='math-local-students-v1';
+const mascot='<span class="car-dog" aria-hidden="true">🐶<span>🚗</span></span>';
+const calculationSteps=new Set(['確認點心數量','平分點心','確認用餐人數','均分雞塊與菜湯','計算商品總價','計算找零']);
+const money = value => `<span class="nt-coin nt-${value}" aria-hidden="true"><small>新臺幣</small><b>${value}</b><small>圓</small></span>`;
 const escape = value => String(value).replace(/[&<>"']/g, char =>
   ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
 const activeStep = () => {
@@ -58,7 +63,7 @@ function tokens(board) {
 }
 function boardHtml(board) {
   const all = tokens(board);
-  const token = item => `<button type="button" class="piece" data-piece="${item.id}" aria-pressed="${held===item.id}" aria-label="${item.name}${item.value===10&&!board.total?'，10 份':''}"><span aria-hidden="true">${item.icon}</span>${board.total||item.value>1?`<small>${board.total?item.value+' 元':'10 份'}</small>`:''}${currentBoard()===sceneBoards[2][0]?`<small>${item.name}</small>`:''}</button>`;
+  const token = item => `<button type="button" class="piece" data-piece="${item.id}" aria-pressed="${held===item.id}" aria-label="${item.name}${item.value===10&&!board.total?'，10 份':''}">${board.total?money(item.value):`<span aria-hidden="true">${item.icon}</span>`}${!board.total&&item.value>1?`<small>10 份</small>`:''}${currentBoard()===sceneBoards[2][0]?`<small>${item.name}</small>`:''}</button>`;
   const zone = (label,index,items) => `<div class="zone" data-zone="${index}"><button type="button" class="zone-label" data-place="${index}">${label}</button><div class="pieces">${items.map(token).join('')}</div><p class="zone-count">${board.total?items.reduce((sum,item)=>sum+item.value,0)+' 元':items.length+' 個'}</p></div>`;
   return `<p class="board-instruction">${board.instruction}<br>拖到框內，或先點物件，再點框上的名稱。</p><div class="zones source-zones">${board.groups.map((_,index)=>zone(board.groupsNames?.[index]??(board.groups.length===1?'物件區':board.groups[index][0].name),-index-1,all.filter(item=>(placed[item.id]??-item.group-1)===-index-1))).join('')}</div><div class="zones">${board.bins.map((label,index)=>zone(label,index,all.filter(item=>placed[item.id]===index))).join('')}</div><button class="outline" type="button" id="reset-board">重新擺放</button><span class="sr-only" id="board-feedback" role="status"></span>`;
 }
@@ -76,6 +81,7 @@ function placePiece(id,zone,focus=false) {
 }
 function swap(html) {
   clearTimeout(timer);
+  liveStroke=null;
   gesture?.ghost?.remove();
   gesture=null;
   window.speechSynthesis?.cancel();
@@ -88,17 +94,22 @@ function swap(html) {
   window.scrollTo(0,0);
 }
 function home() {
-  swap(`<section class="hero"><div class="hero-copy"><h1>跟思思一起<br><em>玩數學！</em></h1><p>選一個你想挑戰的生活任務。</p></div><div class="hero-art" aria-hidden="true"><span class="symbol plus">＋</span><span class="symbol times">×</span><span class="mascot">🦊</span><span class="symbol equal">＝</span><span class="symbol minus">−</span></div></section>
+  document.querySelector('#student').textContent=student?'學生 '+student+' · 切換':'學生登入';
+  swap(`<section class="hero"><div class="hero-copy"><h1>跟布布恰恰一起<br><em>玩數學！</em></h1><p>選一個你想挑戰的生活任務。</p></div><div class="hero-art" aria-hidden="true"><span class="symbol plus">＋</span><span class="symbol times">×</span><span class="mascot">${mascot}</span><span class="symbol equal">＝</span><span class="symbol minus">−</span></div></section>
   <h2 class="section-title">今天想做哪個任務？</h2><div class="grid">${scenes.map((item,index)=>`
   <article class="card" style="--tint:${item.tint};--accent:${item.color}"><div class="tile" aria-hidden="true">${item.icon}</div><div class="meta">${item.steps.length} 個步驟</div><h3>${item.name}</h3><p>${item.desc}</p><button class="primary" data-scene="${index}">開始<span class="sr-only"> ${item.name}</span></button></article>`).join('')}</div>`);
 }
 function start(index) {
+  if(!student) return login(index);
+  run={id:crypto.randomUUID(),student,name:scenes[index].name,date:new Date().toISOString(),records:[],drafts:{},completed:false};
   scene = scenes[index];
   stepIndex = 0;
-  records = [];
+  records = run.records;
   startStep();
 }
 function startStep() {
+  ink=[];
+  liveStroke=null;
   level = 0;
   sampleDone = false;
   selected = [];
@@ -131,14 +142,16 @@ function exercise() {
   ${board?`<div id="workboard">${boardHtml(board)}</div>`: ''}
   ${board&&!board.verifyNumber?'':mode ? `<div class="choices">${labels.map((label,index)=>`<button type="button" class="product ${mode==='multi'&&expected.includes(index)?'key':''}" data-pick="${index}" aria-pressed="${selected.includes(index)}">${label}</button>`).join('')}</div>` :
    `<div class="fields">${labels.map((label,index)=>`<label>${label}<input autocomplete="off" data-number="${index}" type="text" inputmode="numeric"></label>`).join('')}</div>`}
+  ${calculationSteps.has(title)?whiteboard():''}
   <div class="actions"><button class="primary" type="submit">${title==='檢查分配'?'檢查完成':'確認答案'}</button>
   ${level<3?'<button type="button" class="outline" id="hint">給我提示</button>':''}
   ${!mode&&(!board||board.verifyNumber)?'<button type="button" class="outline" data-mic="numbers">語音輸入</button>':''}</div><p class="status" id="feedback" role="status"></p></form></section>
-  <aside class="panel"><div class="speaker"><span class="avatar" aria-hidden="true">🦊</span><h2>思思</h2></div>
+  <aside class="panel"><div class="speaker"><span class="avatar" aria-hidden="true">${mascot}</span><h2>布布恰恰</h2></div>
   ${level?`<p class="meta">L${level} · ${titles[level]}</p>`:''}<p class="note" id="spoken">${help}</p>
   ${level===3?`<form id="practice-form" class="sample"><label>${sample[0]} <input id="sample" type="text" inputmode="numeric" ${sampleDone?'disabled':''}></label><div class="actions"><button class="outline" ${sampleDone?'disabled':''}>檢查小練習</button></div><p id="practice-status" role="status">${sampleDone?'仿作完成，回到原題試試看！':''}</p></form>`:''}
-  <div class="actions"><button class="outline" id="listen">聽思思說</button></div></aside></div>`);
-  if (level===0) timer = setTimeout(()=>raise('等待 30 秒'),30000);
+  <div class="actions"><button class="outline" id="listen">聽布布恰恰說</button></div></aside></div>`);
+  paint();
+  if (level===0) timer = setTimeout(()=>raise('等待 1 分鐘'),60000);
 }
 function raise(reason) {
   if(level===3) return;
@@ -146,7 +159,7 @@ function raise(reason) {
   events.push({reason, level:++level});
   exercise();
   app.querySelectorAll('[data-number]').forEach((input,index)=>input.value=values[index]);
-  feedback(reason==='作答有誤'?'再試一次，思思有新的提示。':'思思提供了一個提示。');
+  feedback(reason==='作答有誤'?'再試一次，布布恰恰有新的提示。':'布布恰恰提供了一個提示。');
 }
 function feedback(message) {
   const status = document.querySelector('#feedback');
@@ -164,7 +177,9 @@ function checkAnswer() {
   const answer = board&&!board.verifyNumber ? (board.goal(boxes)?expected:[]) : mode ? [...selected].sort((a,b)=>a-b) : [...app.querySelectorAll('[data-number]')].map(input=>numeric(input.value));
   if((!board&&!answer.length)||answer.some(Number.isNaN)) return feedback('請先完成作答。');
   if((!board||board.goal(boxes)) && expected.length===answer.length && expected.every((number,index)=>number===answer[index])) {
+    if(ink.length&&!saveWhiteboard(false)) return;
     records.push({stage:title,level,events:[...events],seconds:Math.round((Date.now()-started)/1000),practice:level===3?sampleDone:null,answer});
+    persist(run);
     reflect();
   } else if(level<3) raise('作答有誤');
   else {
@@ -174,9 +189,9 @@ function checkAnswer() {
 }
 function reflect() {
   const {title,question,choices} = activeStep();
-  swap(`<p class="meta">${scene.name}</p><h1>${title}</h1>${progress()}<section class="panel"><div class="speaker"><span class="avatar" aria-hidden="true">🦊</span><h2>思思想聽你說</h2></div>
+  swap(`<p class="meta">${scene.name}</p><h1>${title}</h1>${progress()}<section class="panel"><div class="speaker"><span class="avatar" aria-hidden="true">${mascot}</span><h2>布布恰恰想聽你說</h2></div>
   <p>${level===0?'答對了，你自己完成了這一步！':'答對了，你完成了這一步！'}</p><p id="spoken">${question}</p>
-  <div class="actions"><button class="outline" id="listen">聽思思說</button></div>
+  <div class="actions"><button class="outline" id="listen">聽布布恰恰說</button></div>
   <form id="reflection-form"><div class="choices">${choices.map((choice,index)=>`<button type="button" class="chip" data-reflect="${index}" aria-pressed="false">${choice}</button>`).join('')}</div>
   <textarea id="reflection" aria-label="我的想法" placeholder="也可以在這裡寫下你的想法" rows="3"></textarea>
   <div class="actions"><button type="submit" class="primary">${stepIndex+1===scene.steps.length?'完成任務':'進到下一步'}</button><button type="button" class="outline" data-mic="reflection">語音回答</button><button type="button" class="outline" id="skip">先跳過</button></div>
@@ -187,10 +202,135 @@ function next(skip) {
   const response = document.querySelector('#reflection').value.trim();
   if(!skip&&!choice&&!response) return feedback('可以選一個想法，或用自己的話回答。');
   Object.assign(records.at(-1),{choice:skip?'':choice,reflection:skip?'':response,skipped:skip});
-  if(++stepIndex<scene.steps.length) return startStep();
-  lastReport = {name:scene.name,date:new Date().toISOString(),records};
-  try { localStorage.setItem(historyKey,JSON.stringify([lastReport,...history()].slice(0,30))); } catch {}
-  showReport(lastReport,true);
+  if(++stepIndex<scene.steps.length) {
+    persist(run);
+    return startStep();
+  }
+  run.completed=true;
+  const saved=persist(run);
+  showReport(run,true);
+  if(!saved) document.querySelector('#report-status').textContent='瀏覽器儲存空間不足。請先下載白板與評量紀錄。';
+}
+function persist(report) {
+  try {
+    localStorage.setItem(historyKey,JSON.stringify([report,...history().filter(item=>item.id!==report.id)]));
+    return true;
+  } catch { return false; }
+}
+function login(pendingScene) {
+  swap(`<h1>學生登入</h1><section class="panel login-panel">
+  <p>請用老師給的代號。第一次使用會在這台裝置建立帳號。</p>
+  <form id="student-form" data-next="${pendingScene??''}">
+  <div class="fields"><label>學生代號<input name="studentCode" maxlength="20" required autocomplete="username"></label>
+  <label>4 位數 PIN<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required autocomplete="current-password"></label></div>
+  <div class="actions"><button class="primary">登入／第一次建立</button>${student?'<button class="outline" id="student-logout" type="button">登出</button>':''}</div>
+  <p class="status" id="feedback" role="status"></p></form></section>`);
+}
+async function signIn(form) {
+  const status=form.querySelector('.status');
+  const button=form.querySelector('[type=submit], button');
+  button.disabled=true;
+  try {
+    const code=form.elements.studentCode.value.normalize('NFKC').trim().toLowerCase();
+    if(!/^[a-z0-9_-]{1,20}$/.test(code)) { status.textContent='請輸入英文字母、數字、底線或連字號。'; return; }
+    const profiles=new Map(JSON.parse(localStorage.getItem(pinKey)||'[]'));
+    const existing=profiles.get(code);
+    const salt=existing?.salt??crypto.randomUUID();
+    const bytes=new TextEncoder().encode(salt+':'+form.elements.pin.value);
+    const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).join('.');
+    if(!form.isConnected) return;
+    if(existing&&existing.digest!==digest) {status.textContent='PIN 不正確，請再試一次。';return;}
+    if(!existing) {
+      profiles.set(code,{salt,digest});
+      localStorage.setItem(pinKey,JSON.stringify([...profiles]));
+    }
+    sessionStorage.setItem('math-active-student',code);
+    student=code;
+    document.querySelector('#student').textContent='學生 '+code+' · 切換';
+    if(form.dataset.next) start(Number(form.dataset.next));
+    else home();
+  } catch {status.textContent='無法登入，請確認瀏覽器允許儲存資料。';}
+  finally {button.disabled=false;}
+}
+function whiteboard() {
+  return `<section class="scratchpad"><h3>我的小白板</h3><p>用手指、筆或滑鼠寫算式，也可以畫圖。</p>
+  <canvas id="scratch" width="640" height="280" aria-label="手寫算式小白板"></canvas>
+  <div class="actions"><button class="outline" type="button" id="undo-ink">復原一筆</button>
+  <button class="outline" type="button" id="clear-ink">清空白板</button>
+  <button class="outline" type="button" id="save-ink">存到教師紀錄</button></div></section>`;
+}
+function paint() {
+  const canvas=app.querySelector('#scratch');
+  if(!canvas) return;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#fff';
+  ctx.fillRect(0,0,640,280);
+  ctx.strokeStyle=ctx.fillStyle='#24264e';
+  ctx.lineWidth=5;
+  ctx.lineCap=ctx.lineJoin='round';
+  for(const stroke of ink) {
+    const [x,y]=stroke[0];
+    ctx.beginPath();
+    if(stroke.length===1) {
+      ctx.arc(x,y,2.5,0,2*Math.PI);
+      ctx.fill();
+    } else {
+      ctx.moveTo(x,y);
+      for(const [px,py] of stroke.slice(1)) ctx.lineTo(px,py);
+      ctx.stroke();
+    }
+  }
+}
+function writePoint(event) {
+  const rect=event.target.getBoundingClientRect();
+  ink.at(-1).push([(event.clientX-rect.left)*640/rect.width,(event.clientY-rect.top)*280/rect.height]);
+  paint();
+}
+function saveWhiteboard(announce) {
+  if(!ink.length) {
+    if(announce) feedback('先在白板上寫算式或畫圖。');
+    return false;
+  }
+  const title=activeStep().title;
+  const image=document.querySelector('#scratch').toDataURL('image/png');
+  const previous=run.drafts[title];
+  run.drafts[title]=previous?.image===image?previous:{image};
+  if(!persist(run)) {
+    if(previous) run.drafts[title]=previous;
+    else delete run.drafts[title];
+    feedback('目前無法儲存白板，請檢查瀏覽器儲存空間。');
+    return false;
+  }
+  if(announce) feedback('白板已存到教師紀錄。');
+  return true;
+}
+function whiteboardResult(stage,board,index) {
+  if(!/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(board.image)) return '';
+  return `<div class="scratch-result"><h4>算式小白板</h4><img src="${board.image}" alt="${escape(stage)}的手寫算式">
+  <p id="grade-${index}" role="status">${board.grade?`AI 參考分數：${board.grade.score===null?'待人工查看':board.grade.score+'／100'}。 ${escape(board.grade.feedback)}`:'AI 參考分數：尚未評分'}</p>
+  <div class="actions"><button type="button" class="outline" data-grade="${index}">AI 評分</button><a class="image-download" href="${board.image}" download="算式小白板.png">下載白板圖片</a></div></div>`;
+}
+async function gradeWhiteboard(button) {
+  const report=lastReport;
+  const [stage,board]=Object.entries(report.drafts)[Number(button.dataset.grade)];
+  const status=document.querySelector('#grade-'+button.dataset.grade);
+  button.disabled=true;
+  status.textContent='AI 正在查看白板。';
+  try {
+    const response=await fetch('/api/grade-whiteboard',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({stage,image:board.image})
+    });
+    const result=await response.json();
+    if(!response.ok) {status.textContent=result.error;return;}
+    const latest=history().find(item=>item.id===report.id);
+    const savedBoard=latest?.drafts?.[stage];
+    if(savedBoard?.image!==board.image) {status.textContent='白板已更新，請重新開啟評量。';return;}
+    board.grade=savedBoard.grade=result;
+    const saved=persist(latest);
+    status.textContent='AI 參考分數：'+(result.score===null?'待人工查看':result.score+'／100')+'。 '+result.feedback+(saved?'':'（分數未能存入紀錄）');
+  } catch { status.textContent='AI 評分服務目前無法使用，圖片已保留。'; }
+  finally {button.disabled=false;}
 }
 function history() {
   try { return JSON.parse(localStorage.getItem(historyKey) || '[]'); } catch { return []; }
@@ -198,17 +338,18 @@ function history() {
 const dateLabel = date => new Date(date).toLocaleString('zh-TW',{timeZone:'Asia/Taipei',hour12:false});
 function showReport(report,completed=false) {
   lastReport=report;
-  swap(`<h1>${completed?'🌟 任務完成！':'教師紀錄'}</h1><p>${report.name} · ${dateLabel(report.date)}</p><div class="records">${report.records.map(record=>`
+  swap(`<h1>${completed?'🌟 任務完成！':'教師紀錄'}</h1><p>${report.name} · ${escape(report.student??'未登入')} · ${dateLabel(report.date)}</p><div class="records">${report.records.map(record=>`
   <section class="panel"><h3>${record.stage}</h3><p><strong>L${record.level} · ${titles[record.level]}</strong> · ${record.seconds} 秒</p>
   <p>提示歷程：${record.events.map(event=>`L${event.level}（${event.reason}）`).join('、')||'無'}</p>
   ${record.practice===null?'':`<p>相似題仿作：${record.practice?'已完成':'未完成'}</p>`}
   <p>學生想法：${escape([record.choice,record.reflection].filter(Boolean).join('／')||'未填寫')}</p></section>`).join('')}</div>
-  <div class="actions"><button class="primary" id="download">下載評量紀錄（CSV）</button><button class="outline" id="return">選其他任務</button></div>`);
+  <div class="records">${Object.entries(report.drafts??{}).map(([stage,board],index)=>`<section class="panel"><h3>${escape(stage)}</h3>${whiteboardResult(stage,board,index)}</section>`).join('')}</div>
+  <p id="report-status" role="status"></p><div class="actions"><button class="primary" id="download">下載評量紀錄（CSV）</button><button class="outline" id="return">選其他任務</button></div>`);
 }
 function showHistory() {
   const reports=history();
-  swap(`<h1>教師紀錄</h1><p>顯示這個瀏覽器最近完成的任務。</p><div class="records">${reports.length?reports.map((report,index)=>`
-  <section class="panel"><h3>${report.name}</h3><p>${dateLabel(report.date)}</p><div class="actions"><button class="outline" data-report="${index}">查看評量</button></div></section>`).join(''):'<p>目前沒有已完成的任務。</p>'}</div>`);
+  swap(`<h1>教師紀錄</h1><p>顯示這台裝置的學生練習。AI 評分會送出算式圖片，請確認圖片沒有姓名等個資。</p><div class="records">${reports.length?reports.map((report,index)=>`
+  <section class="panel"><h3>${report.name}</h3><p>${escape(report.student??'未登入')} · ${dateLabel(report.date)}${report.completed===false?' · 練習中':''}</p><div class="actions"><button class="outline" data-report="${index}">查看評量</button></div></section>`).join(''):'<p>目前沒有已完成的任務。</p>'}</div>`);
 }
 function download() {
   const cell = value => {
@@ -216,8 +357,8 @@ function download() {
     const safe=/^[\s]*[=+\-@]/.test(string)?"'"+string:string;
     return '"'+safe.replaceAll('"','""')+'"';
   };
-  const rows=[['情境','完成時間（台灣）','階段','提示層級','提示歷程','作答秒數','仿作','快捷選項','學生想法']];
-  lastReport.records.forEach(record=>rows.push([lastReport.name,dateLabel(lastReport.date),record.stage,'L'+record.level,record.events.map(event=>`L${event.level} ${event.reason}`).join('、'),record.seconds,record.practice===null?'':record.practice?'完成':'未完成',record.choice,record.reflection]));
+  const rows=[['學生代號','情境','時間（台灣）','階段','提示層級','提示歷程','作答秒數','仿作','快捷選項','學生想法','AI 參考分數']];
+  lastReport.records.forEach(record=>rows.push([lastReport.student??'',lastReport.name,dateLabel(lastReport.date),record.stage,'L'+record.level,record.events.map(event=>`L${event.level} ${event.reason}`).join('、'),record.seconds,record.practice===null?'':record.practice?'完成':'未完成',record.choice??'',record.reflection??'',lastReport.drafts?.[record.stage]?.grade?.score??'']));
   const url=URL.createObjectURL(new Blob(['\ufeff',rows.map(row=>row.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
   const link=document.createElement('a');
   link.href=url;
@@ -262,6 +403,7 @@ function dictate(target) {
 }
 document.querySelector('#home').onclick=home;
 document.querySelector('#reports').onclick=showHistory;
+document.querySelector('#student').onclick=()=>login();
 app.addEventListener('click',event=>{
   const button=event.target.closest('button');
   if(!button) return;
@@ -275,6 +417,15 @@ app.addEventListener('click',event=>{
   if(choice!==undefined) app.querySelectorAll('[data-reflect]').forEach(item=>item.setAttribute('aria-pressed',item===button&&item.getAttribute('aria-pressed')==='false'));
   if(report!==undefined) showReport(history()[Number(report)]);
   if(mic) dictate(mic);
+  if(button.id==='student-logout') {
+    sessionStorage.removeItem('math-active-student');
+    student='';
+    home();
+  }
+  if(button.id==='save-ink') saveWhiteboard(true);
+  if(button.id==='undo-ink') { ink.pop(); paint(); }
+  if(button.id==='clear-ink') { ink=[]; paint(); }
+  if(button.dataset.grade!==undefined) gradeWhiteboard(button);
   if(button.id==='hint') raise('主動要求提示');
   if(button.id==='skip') next(true);
   if(button.id==='return') home();
@@ -307,11 +458,22 @@ app.addEventListener('click',event=>{
   }
 });
 app.addEventListener('pointerdown',event=>{
+  if(event.target.id==='scratch'&&event.isPrimary&&event.button===0) {
+    liveStroke=event.pointerId;
+    event.target.setPointerCapture(event.pointerId);
+    ink.push([]);
+    writePoint(event);
+    return;
+  }
   const piece=event.target.closest('[data-piece]');
   if(!piece||!event.isPrimary||event.button!==0) return;
   gesture={id:Number(piece.dataset.piece),pointer:event.pointerId,x:event.clientX,y:event.clientY,element:piece};
 });
 app.addEventListener('pointermove',event=>{
+  if(event.target.id==='scratch'&&liveStroke===event.pointerId) {
+    writePoint(event);
+    return;
+  }
   if(!gesture||gesture.pointer!==event.pointerId) return;
   if(!gesture.ghost&&Math.hypot(event.clientX-gesture.x,event.clientY-gesture.y)<8) return;
   if(!gesture.ghost) {
@@ -328,6 +490,7 @@ app.addEventListener('pointermove',event=>{
   zone?.classList.add('drop-hot');
 });
 function finishDrag(event) {
+  if(liveStroke===event.pointerId) liveStroke=null;
   if(!gesture||gesture.pointer!==event.pointerId) return;
   const {id,ghost}=gesture;
   gesture=null;
@@ -342,11 +505,12 @@ app.addEventListener('pointercancel',finishDrag);
 app.addEventListener('pointerleave',event=>{if(gesture&&!gesture.ghost) gesture=null;});
 app.addEventListener('submit',event=>{
   event.preventDefault();
+  if(event.target.id==='student-form') signIn(event.target);
   if(event.target.id==='answer-form') checkAnswer();
   if(event.target.id==='reflection-form') next(false);
   if(event.target.id==='practice-form') {
     sampleDone=numeric(document.querySelector('#sample').value)===activeStep().sample[1];
-    document.querySelector('#practice-status').textContent=sampleDone?'仿作完成，回到原題試試看！':'跟著思思的步驟算一次，再試試看。';
+    document.querySelector('#practice-status').textContent=sampleDone?'仿作完成，回到原題試試看！':'跟著布布恰恰的步驟算一次，再試試看。';
   }
 });
 home();
