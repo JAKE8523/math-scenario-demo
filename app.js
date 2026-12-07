@@ -218,7 +218,7 @@ function persist(report) {
 }
 function login(pendingScene) {
   swap(`<h1>學生登入</h1><section class="panel login-panel">
-  <p>輸入老師給你的代號，例如 S01。</p>
+  <p>輸入老師給你的代號。</p>
   <form id="student-form" data-next="${pendingScene??''}">
   <div class="fields"><label>學生代號<input name="studentCode" maxlength="20" required autocomplete="off"></label></div>
   <div class="actions"><button class="primary">開始練習</button>${student?'<button class="outline" id="student-logout" type="button">登出</button>':''}</div>
