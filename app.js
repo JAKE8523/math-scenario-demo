@@ -24,7 +24,6 @@ const historyKey = 'math-scenario-demo-reports-v1';
 let scene, stepIndex, level, selected, events, records, started, sampleDone;
 let timer, recognition, lastReport, run, ink=[], liveStroke;
 let student=sessionStorage.getItem('math-active-student')||'';
-const pinKey='math-local-students-v1';
 const mascot='<span class="car-dog" aria-hidden="true">🐶<span>🚗</span></span>';
 const calculationSteps=new Set(['確認點心數量','平分點心','確認用餐人數','均分雞塊與菜湯','計算商品總價','計算找零']);
 const money = value => `<span class="nt-coin nt-${value}" aria-hidden="true"><small>新臺幣</small><b>${value}</b><small>圓</small></span>`;
@@ -219,38 +218,29 @@ function persist(report) {
 }
 function login(pendingScene) {
   swap(`<h1>學生登入</h1><section class="panel login-panel">
-  <p>請用老師給的代號。第一次使用會在這台裝置建立帳號。</p>
+  <p>輸入老師給你的代號，例如 S01。</p>
   <form id="student-form" data-next="${pendingScene??''}">
-  <div class="fields"><label>學生代號<input name="studentCode" maxlength="20" required autocomplete="username"></label>
-  <label>4 位數 PIN<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required autocomplete="current-password"></label></div>
-  <div class="actions"><button class="primary">登入／第一次建立</button>${student?'<button class="outline" id="student-logout" type="button">登出</button>':''}</div>
+  <div class="fields"><label>學生代號<input name="studentCode" maxlength="20" required autocomplete="off"></label></div>
+  <div class="actions"><button class="primary">開始練習</button>${student?'<button class="outline" id="student-logout" type="button">登出</button>':''}</div>
   <p class="status" id="feedback" role="status"></p></form></section>`);
 }
-async function signIn(form) {
+function signIn(form) {
   const status=form.querySelector('.status');
-  const button=form.querySelector('[type=submit], button');
-  button.disabled=true;
+  const code=form.elements.studentCode.value.normalize('NFKC').trim().toLowerCase();
+  if(!/^[a-z0-9_-]{1,20}$/.test(code)) {
+    status.textContent='請輸入英文字母、數字、底線或連字號。';
+    return;
+  }
   try {
-    const code=form.elements.studentCode.value.normalize('NFKC').trim().toLowerCase();
-    if(!/^[a-z0-9_-]{1,20}$/.test(code)) { status.textContent='請輸入英文字母、數字、底線或連字號。'; return; }
-    const profiles=new Map(JSON.parse(localStorage.getItem(pinKey)||'[]'));
-    const existing=profiles.get(code);
-    const salt=existing?.salt??crypto.randomUUID();
-    const bytes=new TextEncoder().encode(salt+':'+form.elements.pin.value);
-    const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).join('.');
-    if(!form.isConnected) return;
-    if(existing&&existing.digest!==digest) {status.textContent='PIN 不正確，請再試一次。';return;}
-    if(!existing) {
-      profiles.set(code,{salt,digest});
-      localStorage.setItem(pinKey,JSON.stringify([...profiles]));
-    }
     sessionStorage.setItem('math-active-student',code);
-    student=code;
-    document.querySelector('#student').textContent='學生 '+code+' · 切換';
-    if(form.dataset.next) start(Number(form.dataset.next));
-    else home();
-  } catch {status.textContent='無法登入，請確認瀏覽器允許儲存資料。';}
-  finally {button.disabled=false;}
+  } catch {
+    status.textContent='無法登入，請確認瀏覽器允許儲存資料。';
+    return;
+  }
+  student=code;
+  document.querySelector('#student').textContent='學生 '+code+' · 切換';
+  if(form.dataset.next) start(Number(form.dataset.next));
+  else home();
 }
 function whiteboard() {
   return `<section class="scratchpad"><h3>我的小白板</h3><p>用手指、筆或滑鼠寫算式，也可以畫圖。</p>
