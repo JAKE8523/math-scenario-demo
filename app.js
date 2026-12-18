@@ -88,6 +88,11 @@ function floatingAssistant(content, open=false) {
     <summary>${mascot}<span>布布恰恰</span></summary>
     <aside class="panel assistant-panel" aria-label="布布恰恰的提示與朗讀">
       ${content}<p id="assistant-feedback" role="status"></p>
+      <details class="cartoon-clip">
+        <summary>播放卡通原聲（0:10–0:15）</summary>
+        <div class="cartoon-player"></div>
+        <a href="https://www.youtube.com/watch?v=_I1FuSoeSvs&amp;t=10s" target="_blank" rel="noopener">在 YouTube 從 0:10 開啟</a>
+      </details>
     </aside>
   </details>`;
 }
@@ -473,6 +478,23 @@ app.addEventListener('click',event=>{
     speechSynthesis.speak(utterance);
   }
 });
+app.addEventListener('toggle',event=>{
+  const section=event.target;
+  if(section.matches('.floating-mascot')&&!section.open) {
+    section.querySelector('.cartoon-clip').open=false;
+  }
+  if(!section.matches('.cartoon-clip')) return;
+  const player=section.querySelector('.cartoon-player');
+  player.replaceChildren();
+  if(!section.open||!section.closest('.floating-mascot').open) return;
+  window.speechSynthesis?.cancel();
+  const frame=document.createElement('iframe');
+  frame.title='布布恰恰卡通原聲（0:10–0:15）';
+  frame.allow='autoplay; encrypted-media; picture-in-picture';
+  frame.referrerPolicy='strict-origin-when-cross-origin';
+  frame.src='https://www.youtube-nocookie.com/embed/_I1FuSoeSvs?start=10&end=15&autoplay=1&playsinline=1&rel=0';
+  player.append(frame);
+},true);
 app.addEventListener('pointerdown',event=>{
   if(event.target.id==='scratch'&&event.isPrimary&&event.button===0) {
     liveStroke=event.pointerId;
