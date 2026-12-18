@@ -461,17 +461,25 @@ app.addEventListener('click',event=>{
     readFeedback('');
     const isAssistantVoice=readId==='spoken';
     const message=document.getElementById(readId).textContent;
-    const utterance=new SpeechSynthesisUtterance(isAssistantVoice ? '嘿！' + message : message);
-    utterance.lang='zh-TW';
-    utterance.rate=isAssistantVoice ? 0.94 : 0.82;
-    utterance.pitch=isAssistantVoice ? 1.65 : 1.12;
     const voices=speechSynthesis.getVoices();
     const chinese=voices.find(voice=>/^zh[-_]TW$/i.test(voice.lang))??voices.find(voice=>/^zh/i.test(voice.lang));
+    speechSynthesis.cancel();
+    if(isAssistantVoice) {
+      const greeting=new SpeechSynthesisUtterance('嘿！');
+      greeting.lang='zh-TW';
+      greeting.rate=1.08;
+      greeting.pitch=1.48;
+      if(chinese) greeting.voice=chinese;
+      speechSynthesis.speak(greeting);
+    }
+    const utterance=new SpeechSynthesisUtterance(message);
+    utterance.lang='zh-TW';
+    utterance.rate=isAssistantVoice ? 0.96 : 0.82;
+    utterance.pitch=isAssistantVoice ? 1.78 : 1.12;
     if(chinese) utterance.voice=chinese;
     utterance.onerror=event=>{
       if(!['canceled','interrupted'].includes(event.error)) readFeedback('朗讀無法播放，請檢查裝置的中文字音設定。');
     };
-    speechSynthesis.cancel();
     speechSynthesis.speak(utterance);
   }
 });
