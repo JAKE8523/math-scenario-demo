@@ -83,7 +83,15 @@ function placePiece(id,zone,focus=false) {
   refreshBoard(focus?`[data-piece="${id}"]`:null);
   document.querySelector('#board-feedback').textContent=item.name+'已移動。';
 }
-function swap(html) {
+function floatingAssistant(content, open=false) {
+  return `<details class="floating-mascot"${open?' open':''}>
+    <summary>${mascot}<span>布布恰恰</span></summary>
+    <aside class="panel assistant-panel" aria-label="布布恰恰的提示與朗讀">
+      ${content}<p id="assistant-feedback" role="status"></p>
+    </aside>
+  </details>`;
+}
+function swap(html, keepPosition=false) {
   clearTimeout(timer);
   liveStroke=null;
   gesture?.ghost?.remove();
@@ -92,9 +100,7 @@ function swap(html) {
   recognition?.abort();
   recognition = null;
   app.innerHTML = html;
-  if (app.querySelector('#spoken')) {
-    app.insertAdjacentHTML('beforeend', `<div class="floating-mascot" aria-hidden="true">${mascot}<span>布布恰恰</span></div>`);
-  }
+  if(keepPosition) return;
   const heading = app.querySelector('h1');
   heading.tabIndex = -1;
   heading.focus({preventScroll:true});
@@ -131,7 +137,7 @@ function progress() {
   return `<ol class="checklist" aria-label="任務步驟">${scene.steps.map(([title],index)=>`
   <li ${index===stepIndex?'aria-current="step"':''}>${index<stepIndex?'✓ ':''}${index+1}. ${title}</li>`).join('')}</ol>`;
 }
-function exercise() {
+function exercise(keepPosition=false) {
   const {title,prompt,facts,labels,expected,strategy,model,sample,mode} = activeStep();
   const board = currentBoard();
   const help = ['先試試看。需要幫忙時，可以按「給我提示」。','看看亮起來的地方，再試一次。',strategy,model][level];
@@ -153,10 +159,11 @@ function exercise() {
   <div class="actions"><button class="primary" type="submit">${title==='檢查分配'?'檢查完成':'確認答案'}</button>
   ${level<3?'<button type="button" class="outline" id="hint">給我提示</button>':''}
   ${!mode&&(!board||board.verifyNumber)?'<button type="button" class="outline" data-mic="numbers">語音輸入</button>':''}</div><p class="status" id="feedback" role="status"></p></form></section>
-  <aside class="panel"><div class="speaker"><span class="avatar" aria-hidden="true">${mascot}</span><h2>布布恰恰</h2></div>
+  </div>${floatingAssistant(`
   ${level?`<p class="meta">L${level} · ${titles[level]}</p>`:''}<p class="note" id="spoken">${help}</p>
   ${level===3?`<form id="practice-form" class="sample"><label>${sample[0]} <input id="sample" type="text" inputmode="numeric" ${sampleDone?'disabled':''}></label><div class="actions"><button class="outline" ${sampleDone?'disabled':''}>檢查小練習</button></div><p id="practice-status" role="status">${sampleDone?'仿作完成，回到原題試試看！':''}</p></form>`:''}
-  <div class="actions"><button class="outline" id="listen">聽布布恰恰說</button></div></aside></div>`);
+  <div class="actions"><button type="button" class="outline" id="listen">聽布布恰恰說</button>
+  ${level<3?'<button type="button" class="outline" id="assistant-hint">給我提示</button>':''}</div>`,keepPosition)}`,keepPosition);
   paint();
   if (level===0) timer = setTimeout(()=>raise('等待 1 分鐘'),60000);
 }
@@ -164,7 +171,8 @@ function raise(reason) {
   if(level===3) return;
   const values = [...app.querySelectorAll('[data-number]')].map(input=>input.value);
   events.push({reason, level:++level});
-  exercise();
+  exercise(true);
+  if(reason==='主動要求提示') app.querySelector('.floating-mascot summary').focus({preventScroll:true});
   app.querySelectorAll('[data-number]').forEach((input,index)=>input.value=values[index]);
   feedback(reason==='作答有誤'?'再試一次，布布恰恰有新的提示。':'布布恰恰提供了一個提示。');
 }
@@ -198,11 +206,11 @@ function reflect() {
   const {title,question,choices} = activeStep();
   swap(`<p class="meta">${scene.name}</p><h1>${title}</h1>${progress()}<section class="panel"><div class="speaker"><span class="avatar" aria-hidden="true">${mascot}</span><h2>布布恰恰想聽你說</h2></div>
   <p>${level===0?'答對了，你自己完成了這一步！':'答對了，你完成了這一步！'}</p><p id="spoken">${question}</p>
-  <div class="actions"><button class="outline" id="listen">聽布布恰恰說</button></div>
   <form id="reflection-form"><div class="choices">${choices.map((choice,index)=>`<button type="button" class="chip" data-reflect="${index}" aria-pressed="false">${choice}</button>`).join('')}</div>
   <textarea id="reflection" aria-label="我的想法" placeholder="也可以在這裡寫下你的想法" rows="3"></textarea>
   <div class="actions"><button type="submit" class="primary">${stepIndex+1===scene.steps.length?'完成任務':'進到下一步'}</button><button type="button" class="outline" data-mic="reflection">語音回答</button><button type="button" class="outline" id="skip">先跳過</button></div>
-  <p id="feedback" class="status" role="status"></p></form></section>`);
+  <p id="feedback" class="status" role="status"></p></form></section>
+  ${floatingAssistant(`<p>${escape(question)}</p><div class="actions"><button type="button" class="outline" id="listen">聽布布恰恰說</button></div>`)}`);
 }
 function next(skip) {
   const choice = app.querySelector('.chip[aria-pressed=true]')?.textContent ?? '';
@@ -424,7 +432,7 @@ app.addEventListener('click',event=>{
   if(button.id==='undo-ink') { ink.pop(); paint(); }
   if(button.id==='clear-ink') { ink=[]; paint(); }
   if(button.dataset.grade!==undefined) gradeWhiteboard(button);
-  if(button.id==='hint') raise('主動要求提示');
+  if(button.id==='hint'||button.id==='assistant-hint') raise('主動要求提示');
   if(button.id==='skip') next(true);
   if(button.id==='return') home();
   if(button.id==='download') download();
@@ -441,7 +449,13 @@ app.addEventListener('click',event=>{
   }
   const readId=button.dataset.say??(button.id==='listen'?'spoken':null);
   if(readId) {
-    if(!window.speechSynthesis||!window.SpeechSynthesisUtterance) return feedback('這個瀏覽器無法朗讀。');
+    const readFeedback=message=>{
+      const status=button.closest('.floating-mascot')?.querySelector('#assistant-feedback');
+      if(status) status.textContent=message;
+      else feedback(message);
+    };
+    if(!window.speechSynthesis||!window.SpeechSynthesisUtterance) return readFeedback('這個瀏覽器無法朗讀。');
+    readFeedback('');
     const utterance=new SpeechSynthesisUtterance(document.getElementById(readId).textContent);
     utterance.lang='zh-TW';
     utterance.rate=.82;
@@ -450,7 +464,7 @@ app.addEventListener('click',event=>{
     const chinese=voices.find(voice=>/^zh[-_]TW$/i.test(voice.lang))??voices.find(voice=>/^zh/i.test(voice.lang));
     if(chinese) utterance.voice=chinese;
     utterance.onerror=event=>{
-      if(!['canceled','interrupted'].includes(event.error)) feedback('朗讀無法播放，請檢查裝置的中文字音設定。');
+      if(!['canceled','interrupted'].includes(event.error)) readFeedback('朗讀無法播放，請檢查裝置的中文字音設定。');
     };
     speechSynthesis.cancel();
     speechSynthesis.speak(utterance);
