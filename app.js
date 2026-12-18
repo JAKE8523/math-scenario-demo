@@ -466,8 +466,9 @@ app.addEventListener('click',event=>{
     readFeedback('');
     const utterance=new SpeechSynthesisUtterance(document.getElementById(readId).textContent);
     utterance.lang='zh-TW';
-    utterance.rate=.82;
-    utterance.pitch=1.12;
+    const isAssistantVoice=readId==='spoken';
+    utterance.rate=isAssistantVoice ? 0.87 : 0.82;
+    utterance.pitch=isAssistantVoice ? 1.48 : 1.12;
     const voices=speechSynthesis.getVoices();
     const chinese=voices.find(voice=>/^zh[-_]TW$/i.test(voice.lang))??voices.find(voice=>/^zh/i.test(voice.lang));
     if(chinese) utterance.voice=chinese;
