@@ -155,7 +155,6 @@ function exercise(keepPosition=false) {
   ${board?`<div id="workboard">${boardHtml(board)}</div>`: ''}
   ${board&&!board.verifyNumber?'':mode ? `<div class="choices">${labels.map((label,index)=>`<button type="button" class="product ${mode==='multi'&&expected.includes(index)?'key':''}" data-pick="${index}" aria-pressed="${selected.includes(index)}">${label}</button>`).join('')}</div>` :
    `<div class="fields">${labels.map((label,index)=>`<label>${label}<input autocomplete="off" data-number="${index}" type="text" inputmode="numeric"></label>`).join('')}</div>`}
-  ${calculationSteps.has(title)?whiteboard():''}
   <div class="actions"><button class="primary" type="submit">${title==='檢查分配'?'檢查完成':'確認答案'}</button>
   ${level<3?'<button type="button" class="outline" id="hint">給我提示</button>':''}
   ${!mode&&(!board||board.verifyNumber)?'<button type="button" class="outline" data-mic="numbers">語音輸入</button>':''}</div><p class="status" id="feedback" role="status"></p></form></section>
@@ -163,7 +162,8 @@ function exercise(keepPosition=false) {
   ${level?`<p class="meta">L${level} · ${titles[level]}</p>`:''}<p class="note" id="spoken">${help}</p>
   ${level===3?`<form id="practice-form" class="sample"><label>${sample[0]} <input id="sample" type="text" inputmode="numeric" ${sampleDone?'disabled':''}></label><div class="actions"><button class="outline" ${sampleDone?'disabled':''}>檢查小練習</button></div><p id="practice-status" role="status">${sampleDone?'仿作完成，回到原題試試看！':''}</p></form>`:''}
   <div class="actions"><button type="button" class="outline" id="listen">聽布布恰恰說</button>
-  ${level<3?'<button type="button" class="outline" id="assistant-hint">給我提示</button>':''}</div>`,keepPosition)}`,keepPosition);
+  ${level<3?'<button type="button" class="outline" id="assistant-hint">給我提示</button>':''}</div>
+  ${calculationSteps.has(title)?whiteboard():''}`,keepPosition)}`,keepPosition);
   paint();
   if (level===0) timer = setTimeout(()=>raise('等待 1 分鐘'),60000);
 }
@@ -263,7 +263,7 @@ function whiteboard() {
   <canvas id="scratch" width="640" height="280" aria-label="手寫算式小白板"></canvas>
   <div class="actions"><button class="outline" type="button" id="undo-ink">復原一筆</button>
   <button class="outline" type="button" id="clear-ink">清空白板</button>
-  <button class="outline" type="button" id="save-ink">存到教師紀錄</button></div></section>`;
+  <button class="outline" type="button" id="save-ink">存到教師紀錄</button></div><p id="whiteboard-feedback" role="status"></p></section>`;
 }
 function paint() {
   const canvas=app.querySelector('#scratch');
@@ -293,8 +293,9 @@ function writePoint(event) {
   paint();
 }
 function saveWhiteboard(announce) {
+  const status=document.querySelector('#whiteboard-feedback');
   if(!ink.length) {
-    if(announce) feedback('先在白板上寫算式或畫圖。');
+    if(announce) status.textContent='先在白板上寫算式或畫圖。';
     return false;
   }
   const title=activeStep().title;
@@ -304,10 +305,12 @@ function saveWhiteboard(announce) {
   if(!persist(run)) {
     if(previous) run.drafts[title]=previous;
     else delete run.drafts[title];
-    feedback('目前無法儲存白板，請檢查瀏覽器儲存空間。');
+    const message='目前無法儲存白板，請檢查瀏覽器儲存空間。';
+    if(announce) status.textContent=message;
+    else feedback(message);
     return false;
   }
-  if(announce) feedback('白板已存到教師紀錄。');
+  if(announce) status.textContent='白板已存到教師紀錄。';
   return true;
 }
 function whiteboardResult(stage,board,index) {

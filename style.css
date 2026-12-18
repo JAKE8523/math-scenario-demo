@@ -249,3 +249,8 @@ aside.panel { background: #fffaf0; border-color: #f1e4ba; }
   box-shadow: 0 6px 24px #533f2438;
 }
 #assistant-feedback:not(:empty) { margin-top: 8px; }
+.floating-mascot .assistant-panel:has(#scratch) {
+  width: min(580px, calc(100vw - 32px));
+  max-height: calc(100dvh - 88px - env(safe-area-inset-bottom));
+}
+#whiteboard-feedback:not(:empty) { margin-top: 8px; }
