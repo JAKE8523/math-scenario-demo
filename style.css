@@ -208,3 +208,28 @@ aside.panel { background: #fffaf0; border-color: #f1e4ba; }
   background: #34415c;
 }
 .piece > span > .utensil-icon { display: block; }
+
+#app:has(.floating-mascot) { padding-bottom: 88px; }
+.floating-mascot {
+  position: fixed;
+  z-index: 5;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 11px;
+  border: 1px solid #bd9146;
+  border-radius: 16px;
+  background: #fff2cc;
+  color: #513617;
+  box-shadow: 0 3px 10px #533f2426;
+  font-size: .9rem;
+  font-weight: 750;
+  pointer-events: none;
+}
+.floating-mascot .car-dog { font-size: 1.15rem; }
+@media (max-width: 520px) {
+  .floating-mascot { right: max(8px, env(safe-area-inset-right)); padding: 6px 8px; }
+  .floating-mascot .car-dog { font-size: .95rem; }
+}

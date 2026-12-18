@@ -92,6 +92,9 @@ function swap(html) {
   recognition?.abort();
   recognition = null;
   app.innerHTML = html;
+  if (app.querySelector('#spoken')) {
+    app.insertAdjacentHTML('beforeend', `<div class="floating-mascot" aria-hidden="true">${mascot}<span>布布恰恰</span></div>`);
+  }
   const heading = app.querySelector('h1');
   heading.tabIndex = -1;
   heading.focus({preventScroll:true});
