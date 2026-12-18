@@ -22,7 +22,7 @@ const app = document.querySelector('#app');
 const titles = ['獨立完成','視覺聚焦','步驟拆解','示範與仿作'];
 const historyKey = 'math-scenario-demo-reports-v1';
 let scene, stepIndex, level, selected, events, records, started, sampleDone;
-let timer, recognition, lastReport, run, ink=[], liveStroke;
+let timer, recognition, lastReport, run, ink=[], liveStroke, promptAudio;
 let student=sessionStorage.getItem('math-active-student')||'';
 const mascot='<span class="car-dog" aria-hidden="true">🐶<span>🚗</span></span>';
 const calculationSteps=new Set(['確認點心數量','平分點心','確認用餐人數','均分雞塊與菜湯','計算商品總價','計算找零']);
@@ -96,6 +96,8 @@ function swap(html, keepPosition=false) {
   liveStroke=null;
   gesture?.ghost?.remove();
   gesture=null;
+  promptAudio?.pause();
+  promptAudio=null;
   window.speechSynthesis?.cancel();
   recognition?.abort();
   recognition = null;
@@ -141,6 +143,8 @@ function exercise(keepPosition=false) {
   const {title,prompt,facts,labels,expected,strategy,model,sample,mode} = activeStep();
   const board = currentBoard();
   const help = ['先試試看。需要幫忙時，可以按「給我提示」。','看看亮起來的地方，再試一次。',strategy,model][level];
+  const stepAudio=scenes.indexOf(scene)+'-'+stepIndex;
+  const hintAudio=['intro','focus',stepAudio+'-strategy',stepAudio+'-example'][level];
   let visuals = facts;
   if (level && scene === scenes[0] && stepIndex===2) {
     visuals = [...facts,'🍽️ 成員 1　🍽️ 成員 2\n🍽️ 成員 3　🍽️ 成員 4'];
@@ -159,7 +163,7 @@ function exercise(keepPosition=false) {
   ${level<3?'<button type="button" class="outline" id="hint">給我提示</button>':''}
   ${!mode&&(!board||board.verifyNumber)?'<button type="button" class="outline" data-mic="numbers">語音輸入</button>':''}</div><p class="status" id="feedback" role="status"></p></form></section>
   </div>${floatingAssistant(`
-  ${level?`<p class="meta">L${level} · ${titles[level]}</p>`:''}<p class="note" id="spoken">${help}</p>
+  ${level?`<p class="meta">L${level} · ${titles[level]}</p>`:''}<p class="note" id="spoken" data-audio="${hintAudio}">${help}</p>
   ${level===3?`<form id="practice-form" class="sample"><label>${sample[0]} <input id="sample" type="text" inputmode="numeric" ${sampleDone?'disabled':''}></label><div class="actions"><button class="outline" ${sampleDone?'disabled':''}>檢查小練習</button></div><p id="practice-status" role="status">${sampleDone?'仿作完成，回到原題試試看！':''}</p></form>`:''}
   <div class="actions"><button type="button" class="outline" id="listen">聽布布恰恰說</button>
   ${level<3?'<button type="button" class="outline" id="assistant-hint">給我提示</button>':''}</div>
@@ -205,7 +209,7 @@ function checkAnswer() {
 function reflect() {
   const {title,question,choices} = activeStep();
   swap(`<p class="meta">${scene.name}</p><h1>${title}</h1>${progress()}<section class="panel"><div class="speaker"><span class="avatar" aria-hidden="true">${mascot}</span><h2>布布恰恰想聽你說</h2></div>
-  <p>${level===0?'答對了，你自己完成了這一步！':'答對了，你完成了這一步！'}</p><p id="spoken">${question}</p>
+  <p>${level===0?'答對了，你自己完成了這一步！':'答對了，你完成了這一步！'}</p><p id="spoken" data-audio="${scenes.indexOf(scene)}-${stepIndex}-reflection">${question}</p>
   <form id="reflection-form"><div class="choices">${choices.map((choice,index)=>`<button type="button" class="chip" data-reflect="${index}" aria-pressed="false">${choice}</button>`).join('')}</div>
   <textarea id="reflection" aria-label="我的想法" placeholder="也可以在這裡寫下你的想法" rows="3"></textarea>
   <div class="actions"><button type="submit" class="primary">${stepIndex+1===scene.steps.length?'完成任務':'進到下一步'}</button><button type="button" class="outline" data-mic="reflection">語音回答</button><button type="button" class="outline" id="skip">先跳過</button></div>
@@ -457,25 +461,26 @@ app.addEventListener('click',event=>{
       if(status) status.textContent=message;
       else feedback(message);
     };
-    if(!window.speechSynthesis||!window.SpeechSynthesisUtterance) return readFeedback('這個瀏覽器無法朗讀。');
     readFeedback('');
-    const isAssistantVoice=readId==='spoken';
-    const message=document.getElementById(readId).textContent;
+    promptAudio?.pause();
+    promptAudio=null;
+    window.speechSynthesis?.cancel();
+    const text=document.getElementById(readId);
+    if(text.dataset.audio) {
+      const audio=new Audio('audio/'+text.dataset.audio+'.mp3');
+      promptAudio=audio;
+      audio.play().catch(()=>{
+        if(promptAudio===audio) readFeedback('提示音檔無法播放，請再試一次。');
+      });
+      return;
+    }
+    if(!window.speechSynthesis||!window.SpeechSynthesisUtterance) return readFeedback('這個瀏覽器無法朗讀。');
     const voices=speechSynthesis.getVoices();
     const chinese=voices.find(voice=>/^zh[-_]TW$/i.test(voice.lang))??voices.find(voice=>/^zh/i.test(voice.lang));
-    speechSynthesis.cancel();
-    if(isAssistantVoice) {
-      const greeting=new SpeechSynthesisUtterance('嘿！');
-      greeting.lang='zh-TW';
-      greeting.rate=1.08;
-      greeting.pitch=1.48;
-      if(chinese) greeting.voice=chinese;
-      speechSynthesis.speak(greeting);
-    }
-    const utterance=new SpeechSynthesisUtterance(message);
+    const utterance=new SpeechSynthesisUtterance(text.textContent);
     utterance.lang='zh-TW';
-    utterance.rate=isAssistantVoice ? 0.96 : 0.82;
-    utterance.pitch=isAssistantVoice ? 1.78 : 1.12;
+    utterance.rate=0.82;
+    utterance.pitch=1.12;
     if(chinese) utterance.voice=chinese;
     utterance.onerror=event=>{
       if(!['canceled','interrupted'].includes(event.error)) readFeedback('朗讀無法播放，請檢查裝置的中文字音設定。');
