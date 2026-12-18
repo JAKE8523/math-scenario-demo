@@ -29,6 +29,11 @@ const calculationSteps=new Set(['確認點心數量','平分點心','確認用�
 const money = value => `<span class="nt-coin nt-${value}" aria-hidden="true"><small>新臺幣</small><b>${value}</b><small>圓</small></span>`;
 const escape = value => String(value).replace(/[&<>"']/g, char =>
   ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
+function showUtensils(text) {
+  return escape(text)
+    .replaceAll('🍽️','<span class="utensil-icon utensil-plate" aria-hidden="true"></span>')
+    .replaceAll('🍴','<span class="utensil-icon utensil-fork" aria-hidden="true"></span>');
+}
 const activeStep = () => {
   const [title,prompt,facts,labels,expected,strategy,model,question,choices,sample,mode] = scene.steps[stepIndex];
   return {title,prompt,facts,labels,expected,strategy,model,question,choices,sample,mode};
@@ -62,7 +67,7 @@ function tokens(board) {
 }
 function boardHtml(board) {
   const all = tokens(board);
-  const token = item => `<button type="button" class="piece" data-piece="${item.id}" aria-pressed="${held===item.id}" aria-label="${item.name}${item.value===10&&!board.total?'，10 份':''}">${board.total?money(item.value):`<span aria-hidden="true">${item.icon}</span>`}${!board.total&&item.value>1?`<small>10 份</small>`:''}${currentBoard()===sceneBoards[2][0]?`<small>${item.name}</small>`:''}</button>`;
+  const token = item => `<button type="button" class="piece" data-piece="${item.id}" aria-pressed="${held===item.id}" aria-label="${item.name}${item.value===10&&!board.total?'，10 份':''}">${board.total?money(item.value):`<span aria-hidden="true">${showUtensils(item.icon)}</span>`}${!board.total&&item.value>1?`<small>10 份</small>`:''}${currentBoard()===sceneBoards[2][0]?`<small>${item.name}</small>`:''}</button>`;
   const zone = (label,index,items) => `<div class="zone" data-zone="${index}"><button type="button" class="zone-label" data-place="${index}">${label}</button><div class="pieces">${items.map(token).join('')}</div>${board.total?'':`<p class="zone-count">${items.length} 個</p>`}</div>`;
   return `<p class="board-instruction">${board.instruction}<br>拖到框內，或先點物件，再點框上的名稱。</p><div class="zones source-zones">${board.groups.map((_,index)=>zone(board.groupsNames?.[index]??(board.groups.length===1?'物件區':board.groups[index][0].name),-index-1,all.filter(item=>(placed[item.id]??-item.group-1)===-index-1))).join('')}</div><div class="zones">${board.bins.map((label,index)=>zone(label,index,all.filter(item=>placed[item.id]===index))).join('')}</div><button class="outline" type="button" id="reset-board">重新擺放</button><span class="sr-only" id="board-feedback" role="status"></span>`;
 }
@@ -136,7 +141,7 @@ function exercise() {
   }
   swap(`<p class="meta">${scene.name} · 第 ${stepIndex+1} 步，共 ${scene.steps.length} 步</p><h1>${title}</h1>${progress()}
   <div class="exercise"><section class="panel ${level?'focused':''}"><h2 id="task-question">${prompt}</h2><button type="button" class="outline" data-say="task-question">🔊 聽題目</button>
-  <div class="facts">${visuals.map(f=>`<div class="fact">${escape(f)}</div>`).join('')}</div>
+  <div class="facts">${visuals.map(f=>`<div class="fact">${showUtensils(f)}</div>`).join('')}</div>
   <form id="answer-form">
   ${board?`<div id="workboard">${boardHtml(board)}</div>`: ''}
   ${board&&!board.verifyNumber?'':mode ? `<div class="choices">${labels.map((label,index)=>`<button type="button" class="product ${mode==='multi'&&expected.includes(index)?'key':''}" data-pick="${index}" aria-pressed="${selected.includes(index)}">${label}</button>`).join('')}</div>` :

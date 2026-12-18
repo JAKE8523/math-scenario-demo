@@ -169,3 +169,42 @@ aside.panel { background: #fffaf0; border-color: #f1e4ba; }
   .hero-art .road { bottom:14%; }
   .hero-art .road::after { border-top-width:2px; }
 }
+
+.utensil-icon {
+  display: inline-block;
+  width: 1.28em;
+  height: 1.28em;
+  vertical-align: -.2em;
+}
+.utensil-plate {
+  border: .09em solid #225b80;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 45%, #79a3bf 47% 53%, #d7edf9 56%);
+}
+.utensil-fork {
+  position: relative;
+}
+.utensil-fork::before,
+.utensil-fork::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.utensil-fork::before {
+  top: 0;
+  width: .64em;
+  height: .61em;
+  border-radius: .035em .035em .19em .19em;
+  background:
+    linear-gradient(to top, #34415c 28%, transparent 28%),
+    repeating-linear-gradient(to right, #34415c 0 .1em, transparent .1em .18em);
+}
+.utensil-fork::after {
+  top: .5em;
+  width: .17em;
+  height: .78em;
+  border-radius: .1em;
+  background: #34415c;
+}
+.piece > span > .utensil-icon { display: block; }
