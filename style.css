@@ -217,7 +217,7 @@ aside.panel { background: #fffaf0; border-color: #f1e4ba; }
   right: max(16px, env(safe-area-inset-right));
   bottom: calc(12px + env(safe-area-inset-bottom));
 }
-.floating-mascot > summary {
+.floating-mascot summary {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -231,13 +231,13 @@ aside.panel { background: #fffaf0; border-color: #f1e4ba; }
   font-weight: 750;
   cursor: pointer;
 }
-.floating-mascot > summary::before {
+.floating-mascot summary::before {
   content: "＋";
   order: 1;
 }
-.floating-mascot[open] > summary::before { content: "−"; }
-.floating-mascot > summary::-webkit-details-marker { display: none; }
-.floating-mascot > summary .car-dog { font-size: 1.15rem; }
+.floating-mascot[open] summary::before { content: "−"; }
+.floating-mascot summary::-webkit-details-marker { display: none; }
+.floating-mascot summary .car-dog { font-size: 1.15rem; }
 .floating-mascot .assistant-panel {
   position: absolute;
   right: 0;
@@ -254,27 +254,3 @@ aside.panel { background: #fffaf0; border-color: #f1e4ba; }
   max-height: calc(100dvh - 88px - env(safe-area-inset-bottom));
 }
 #whiteboard-feedback:not(:empty) { margin-top: 8px; }
-
-
-.cartoon-clip { margin-top: 12px; }
-.cartoon-clip > summary {
-  cursor: pointer;
-  min-height: 44px;
-  align-content: center;
-  padding: 6px 8px;
-  color: #413482;
-  font-weight: 750;
-}
-.cartoon-player iframe {
-  display: block;
-  width: 100%;
-  min-height: 200px;
-  aspect-ratio: 16 / 9;
-  border: 0;
-  border-radius: 8px;
-}
-.cartoon-clip > a {
-  display: inline-block;
-  margin-top: 8px;
-  color: #25496b;
-}
